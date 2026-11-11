@@ -13,7 +13,7 @@ internal static class Echo
 {
     // Igual nos dois scripts: o texto que identifica o botão (o rótulo, senão o que está escrito nele).
     private const string TextOf =
-        "const textOf = el => String(el.getAttribute('aria-label') || el.getAttribute('title') || el.innerText || el.value || '')" +
+        "const textOf = el => String(el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('data-nightdeck-title') || el.innerText || el.value || '')" +
         ".trim().replace(/\\s+/g, ' ').slice(0, 80);";
 
     /// <summary>

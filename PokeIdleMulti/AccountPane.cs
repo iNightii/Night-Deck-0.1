@@ -217,6 +217,7 @@ internal sealed class AccountPane : UserControl
         };
         await core.AddScriptToExecuteOnDocumentCreatedAsync(KeyScript);
         await core.AddScriptToExecuteOnDocumentCreatedAsync(FrameRateLimiter.BootScript(MapFps));
+        await core.AddScriptToExecuteOnDocumentCreatedAsync(GameTooltips.SuppressNativeScript);
         await core.AddScriptToExecuteOnDocumentCreatedAsync(Echo.CaptureScript);
         await core.AddScriptToExecuteOnDocumentCreatedAsync(Restock.Script);
         await ApplyReduceMotionAsync();
