@@ -25,6 +25,9 @@ internal sealed class AccountPane : UserControl
     private readonly ToolStripButton _reload = new(Theme.ReloadGlyph) { Font = Theme.Symbols };
     private readonly ToolStripButton _mute = new(Theme.SoundGlyph) { Font = Theme.Symbols };
     private readonly ToolStripButton _vote = new("🗳 Votar") { Visible = false };
+    // Mantidos apenas para compatibilidade com métodos legados; não entram no cabeçalho nem são acionados.
+    private readonly ToolStripDropDownButton _lives = new("lives") { Enabled = false };
+    private readonly ToolStripButton _restock = new(Theme.CartGlyph) { Font = Theme.Symbols };
     private readonly ToolStripButton _power = new(Theme.PowerGlyph) { Font = Theme.Symbols };
     private readonly Label _offNote = new()
     {

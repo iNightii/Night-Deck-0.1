@@ -384,7 +384,6 @@ internal sealed class DeckForm : Form
             _ = RunSelfTestAsync();
             return;
         }
-        }
     }
 
     private string GameUrlForDeck => _selfTest ? "https://deck.test/game.html" : GameUrl;
