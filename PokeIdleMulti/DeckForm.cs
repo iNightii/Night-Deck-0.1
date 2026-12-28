@@ -13,6 +13,8 @@ namespace PokeIdleMulti;
 internal sealed class DeckForm : Form
 {
     private const string GameUrl = "https://pokeidle.io/app";
+    // Ferramenta informativa aberta no navegador padrão; não carrega extensão nem interage com o jogo.
+    private const string HuntToolUrl = "https://pokeidle-ferramentas.pages.dev/#hunt";
     private const int Accounts = 4;
     private const int Gap = 4;
 
@@ -74,6 +76,7 @@ internal sealed class DeckForm : Form
     private readonly ToolStripDropDownButton _twitchButton = new("💰 Pontos da Twitch") { Visible = false };
     private readonly ToolStripButton _extensionsButton = new("🧩 Extensões");
     private readonly ToolStripButton _updateButton = new("Atualizações");
+    private readonly ToolStripButton _huntButton = new("Onde caçar");
     private readonly ToolStripDropDownButton _sniperButton = new("🎯 Sniper") { Visible = false };
     private readonly bool[] _hasSniper = new bool[Accounts];
     private readonly ToolStripButton _fullscreenButton = new("⛶ Tela cheia");
@@ -178,7 +181,11 @@ internal sealed class DeckForm : Form
         _bar.Items.Add(new ToolStripLabel("PokeIdle Deck") { Font = new Font(_bar.Font, FontStyle.Bold), ForeColor = Theme.Accent });
         // Deixar sempre à vista no começo, e não perdido entre os itens alinhados à direita.
         _updateButton.Overflow = ToolStripItemOverflow.Never;
+        _huntButton.Overflow = ToolStripItemOverflow.Never;
+        _huntButton.ToolTipText = "Abrir a ferramenta de Hunt para consultar onde caçar (não instala extensão nem automatiza o jogo)";
+        _huntButton.Click += (_, _) => OpenHuntTool();
         _bar.Items.Add(_updateButton);
+        _bar.Items.Add(_huntButton);
         _bar.Items.Add(new ToolStripSeparator());
 
         _gridButton.ToolTipText = "As 4 contas em grade";
@@ -242,6 +249,19 @@ internal sealed class DeckForm : Form
         _ultraButton.DropDownItems.Add("…");
         _bar.Items.Add(_fullscreenButton);
         _bar.Items.Add(_ultraButton);
+    }
+
+    private void OpenHuntTool()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(HuntToolUrl) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Não foi possível abrir a ferramenta de Hunt:\n" + ex.Message,
+                Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     // ---------- Atualizador pelo release oficial ----------
