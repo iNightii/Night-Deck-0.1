@@ -25,9 +25,7 @@ internal sealed class AccountPane : UserControl
     private readonly ToolStripButton _reload = new(Theme.ReloadGlyph) { Font = Theme.Symbols };
     private readonly ToolStripButton _mute = new(Theme.SoundGlyph) { Font = Theme.Symbols };
     private readonly ToolStripButton _vote = new("🗳 Votar") { Visible = false };
-    private readonly ToolStripDropDownButton _lives = new("lives") { Enabled = false };
     private readonly ToolStripButton _power = new(Theme.PowerGlyph) { Font = Theme.Symbols };
-    private readonly ToolStripButton _restock = new(Theme.CartGlyph) { Font = Theme.Symbols };
     private readonly Label _offNote = new()
     {
         Dock = DockStyle.Fill,
@@ -72,11 +70,9 @@ internal sealed class AccountPane : UserControl
         _info.ForeColor = Theme.Muted;
 
         // Itens à direita entram da direita para a esquerda.
-        _power.Alignment = _focus.Alignment = _reload.Alignment = _mute.Alignment = _lives.Alignment =
-            _vote.Alignment = _restock.Alignment = ToolStripItemAlignment.Right;
-        _restock.Click += (_, _) => RestockRequested?.Invoke(this);
-        ShowRestock(null);
-        _power.ToolTipText = "Desligar esta conta: o jogo, as extensões, as lives e o voto dela param (ela continua aqui no deck)";
+        _power.Alignment = _focus.Alignment = _reload.Alignment = _mute.Alignment =
+            _vote.Alignment = ToolStripItemAlignment.Right;
+        _power.ToolTipText = "Desligar esta conta: a página do jogo para, mas o painel continua no deck";
         _power.Click += (_, _) => PowerRequested?.Invoke(this);
         _focus.ToolTipText = "Ampliar esta conta / voltar (duplo clique no cabeçalho faz o mesmo)";
         _reload.ToolTipText = "Recarregar a página";
@@ -86,12 +82,10 @@ internal sealed class AccountPane : UserControl
         _reload.Click += (_, _) => ReloadRequested?.Invoke(this);
         _mute.Click += (_, _) => SetMuted(!Muted);
         _vote.Click += (_, _) => VoteRequested?.Invoke(this);
-        _lives.DropDownOpening += (_, _) => LivesMenuOpening?.Invoke(this, _lives.DropDownItems);
-        _lives.DropDownItems.Add("…");
         _header.DoubleClick += (_, _) => FocusRequested?.Invoke(this);
         _header.SizeChanged += (_, _) => FitHeader();
-        _header.Items.AddRange(new ToolStripItem[] { _dot, _name, _info, _power, _focus, _reload, _mute, _lives, _restock, _vote });
-        foreach (var item in new ToolStripItem[] { _power, _focus, _reload, _mute, _lives, _restock, _vote })
+        _header.Items.AddRange(new ToolStripItem[] { _dot, _name, _info, _power, _focus, _reload, _mute, _vote });
+        foreach (var item in new ToolStripItem[] { _power, _focus, _reload, _mute, _vote })
             Roomy(item);
 
         _offNote.Font = new Font(Font.FontFamily, 11f);
@@ -179,8 +173,6 @@ internal sealed class AccountPane : UserControl
                 // "Voltar ao jogo" da caixa.
                 if (Ultra)
                     _ = SetUltraAsync(true);
-                // A página nova (inclusive a que o próprio jogo recarrega numa versão nova) começa sem configuração.
-                _ = PushRestockAsync();
             }
             else if (e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
             {
@@ -219,7 +211,6 @@ internal sealed class AccountPane : UserControl
         await core.AddScriptToExecuteOnDocumentCreatedAsync(FrameRateLimiter.BootScript(MapFps));
         await core.AddScriptToExecuteOnDocumentCreatedAsync(GameTooltips.SuppressNativeScript);
         await core.AddScriptToExecuteOnDocumentCreatedAsync(Echo.CaptureScript);
-        await core.AddScriptToExecuteOnDocumentCreatedAsync(Restock.Script);
         await ApplyReduceMotionAsync();
 
         setup?.Invoke(core);
@@ -522,16 +513,16 @@ internal sealed class AccountPane : UserControl
     public void SetOff(bool off)
     {
         Off = off;
-        _offNote.Text = $"{AccountName} desligada\n\nNada roda nela: jogo, extensões, lives e voto ficam parados.\n" +
+        _offNote.Text = $"{AccountName} desligada\n\nNada roda nela: a página do jogo fica parada.\n" +
                         "Clique no botão de ligar, no canto direito do cabeçalho, para ligar.";
         _offNote.Visible = off;
         WebView.Visible = !off;
-        _reload.Visible = _mute.Visible = _lives.Visible = _restock.Visible = !off;
+        _reload.Visible = _mute.Visible = !off;
         foreach (var item in _extensionItems)
             item.Visible = !off;
         _power.ToolTipText = off
-            ? "Ligar esta conta: o jogo abre de novo, com as extensões e as lives dela"
-            : "Desligar esta conta: o jogo, as extensões, as lives e o voto dela param (ela continua aqui no deck)";
+            ? "Ligar esta conta: a página do jogo abre de novo"
+            : "Desligar esta conta: a página do jogo para (ela continua aqui no deck)";
         _power.ForeColor = off ? Theme.Accent : Theme.Text;
         if (off)
         {

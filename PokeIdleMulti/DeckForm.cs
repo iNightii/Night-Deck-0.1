@@ -23,7 +23,7 @@ internal sealed class DeckForm : Form
     // para ~560 MB. Cada conta é um perfil, e perfis nunca dividem processo: o jogo fica separado.
     internal const string BrowserArguments =
         "--disable-background-timer-throttling --disable-backgrounding-occluded-windows " +
-        "--disable-renderer-backgrounding --autoplay-policy=no-user-gesture-required --process-per-site";
+        "--disable-renderer-backgrounding --process-per-site";
 
     private static readonly string DataRoot = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PokeIdleMulti");
@@ -148,30 +148,14 @@ internal sealed class DeckForm : Form
             var pane = new AccountPane(i)
             {
                 AccountName = _config.AccountNames[i], ReduceMotion = _config.ReduceMotion, Ultra = _config.Ultra, MapFps = _config.MapFps,
-                RestockConfig = _config.Restock[i],
             };
-            pane.ShowRestock(null);
-            pane.RestockRequested += p => ShowRestockWindow(p.Index);
             pane.FocusRequested += p => ToggleFocus(p.Index);
             pane.ReloadRequested += p => p.Reload();
             pane.FullscreenRequested += _ => ToggleFullscreen();
             pane.SettingsChanged += OnPaneSettingsChanged;
             pane.Clicked += (p, click) => _ = EchoAsync(p, click);
             pane.PowerRequested += p => _ = SetPaneOffAsync(p.Index, !p.Off);
-            pane.PopupRequested += (p, extension, anchor) => _ = OpenExtensionPopupAsync(p, extension, anchor);
             pane.VoteRequested += p => _ = OpenVoteAsync(p, null);
-            // O botão lives do cabeçalho: as lives da Kick e as da Twitch da conta, para fechar ou abrir de novo.
-            pane.LivesMenuOpening += (p, items) =>
-            {
-                items.Clear();
-                foreach (var site in new[] { LiveSite.Kick, LiveSite.Twitch })
-                {
-                    if (items.Count > 0)
-                        items.Add(new ToolStripSeparator());
-                    items.Add(new ToolStripMenuItem($"Lives da {site}:") { Enabled = false });
-                    items.AddRange(LiveMenuItems(p.Index, site).ToArray());
-                }
-            };
             pane.TopIdleLinkRequested += (p, uri) => _ = OpenVoteAsync(p, uri);
             _panes[i] = pane;
             _grid.Controls.Add(pane);
@@ -243,31 +227,9 @@ internal sealed class DeckForm : Form
         ShowZoom();
 
         // Itens à direita entram da direita para a esquerda.
-        _fullscreenButton.Alignment = _extensionsButton.Alignment = _livesButton.Alignment = ToolStripItemAlignment.Right;
+        _fullscreenButton.Alignment = ToolStripItemAlignment.Right;
         _fullscreenButton.ToolTipText = "Tela cheia (F11)";
         _fullscreenButton.Click += (_, _) => ToggleFullscreen();
-        _extensionsButton.ToolTipText = "Instalar e gerenciar as extensões de cada conta";
-        _extensionsButton.Click += (_, _) => OpenExtensions();
-        _updateButton.Alignment = ToolStripItemAlignment.Left;
-        _updateButton.ToolTipText = "Consultar e instalar a versão mais recente do Night Deck";
-        _updateButton.Click += async (_, _) => await CheckForUpdatesAsync(true);
-        _livesButton.ToolTipText = "Lives da Twitch e da Kick tocando em segundo plano, juntando os pontos dos canais (o bônus das lives no jogo)";
-        // Com o Shift apertado aparece também o resgate em lote, escondido.
-        _livesButton.DropDownOpening += (_, _) => FillLivesMenu((ModifierKeys & Keys.Shift) == Keys.Shift);
-        _livesButton.DropDownItems.Add("…");
-        _kickButton.Alignment = ToolStripItemAlignment.Right;
-        _kickButton.ToolTipText = "Abre os chats da Kick da conta, para resgatar os pontos do canal (300 pontos = 1 h de +15% de XP)";
-        _kickButton.DropDownOpening += (_, _) => FillPointsMenu(LiveSite.Kick);
-        _kickButton.DropDownItems.Add("…");
-        _twitchButton.Alignment = ToolStripItemAlignment.Right;
-        _twitchButton.ToolTipText = "Abre os chats da Twitch da conta, com o botão dos pontos e o baú, para resgatar na mão " +
-                                    "(300 pontos = 1 h de +15% de XP)";
-        _twitchButton.DropDownOpening += (_, _) => FillPointsMenu(LiveSite.Twitch);
-        _twitchButton.DropDownItems.Add("…");
-        _sniperButton.Alignment = ToolStripItemAlignment.Right;
-        _sniperButton.ToolTipText = "Liga ou desliga o Rotom Sniper (compras automáticas no mercado) em todas as contas";
-        _sniperButton.DropDownOpening += (_, _) => FillSniperMenu();
-        _sniperButton.DropDownItems.Add("…");
         _ultraButton.Alignment = ToolStripItemAlignment.Right;
         // Abre para a esquerda do botão: impede que o menu atravesse para o segundo monitor.
         _ultraButton.DropDownDirection = ToolStripDropDownDirection.BelowLeft;
@@ -280,11 +242,6 @@ internal sealed class DeckForm : Form
         _ultraButton.DropDownItems.Add("…");
         _bar.Items.Add(_fullscreenButton);
         _bar.Items.Add(_ultraButton);
-        _bar.Items.Add(_extensionsButton);
-        _bar.Items.Add(_sniperButton);
-        _bar.Items.Add(_livesButton);
-        _bar.Items.Add(_kickButton);
-        _bar.Items.Add(_twitchButton);
     }
 
     // ---------- Atualizador pelo release oficial ----------
@@ -375,10 +332,7 @@ internal sealed class DeckForm : Form
         _status.SizingGrip = false;
         _status.ShowItemToolTips = true;
         _ram.ForeColor = Theme.Muted;
-        _livesStatus.ForeColor = Theme.Muted;
         _status.Items.Add(_ram);
-        _status.Items.Add(new ToolStripStatusLabel("·") { ForeColor = Theme.Muted });
-        _status.Items.Add(_livesStatus);
         _status.Items.Add(new ToolStripStatusLabel("·") { ForeColor = Theme.Muted });
         _voteStatus.ForeColor = Theme.Muted;
         _status.Items.Add(_voteStatus);
@@ -413,20 +367,15 @@ internal sealed class DeckForm : Form
         if (_selfTest)
             PrepareSelfTestFiles();
 
-        // Configurações de extensão pedidas em "Trazer configurações…": só dá para gravar antes do navegador abrir.
-        var imported = await Task.Run(() => StorageImport.ApplyPending(_root));
-
-        var options = new CoreWebView2EnvironmentOptions(BrowserArguments) { AreBrowserExtensionsEnabled = true };
+        RemoveLegacyExtensions();
+        var options = new CoreWebView2EnvironmentOptions(BrowserArguments) { AreBrowserExtensionsEnabled = false };
         _env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(_root, "WebView2"), options);
 
         // Conta desligada nem cria o navegador: só abre quando for ligada.
         foreach (var pane in _panes.Where(p => _config.Off[p.Index]))
             pane.SetOff(true);
         await Task.WhenAll(_panes.Where(p => !p.Off).Select(p =>
-            p.InitializeAsync(_env, GameUrlForDeck, _config.Zoom[p.Index], _config.Muted[p.Index], SelfTestSetup, RepairExtensions)));
-        await RefreshExtensionButtonsAsync();
-        foreach (int account in _config.LivesAccounts.Where(a => a is >= 1 and <= Accounts).ToList())
-            await OpenLivesAsync(account - 1);
+            p.InitializeAsync(_env, GameUrlForDeck, _config.Zoom[p.Index], _config.Muted[p.Index], SelfTestSetup)));
 
         _clock.Start();
         OnClock();
@@ -435,20 +384,56 @@ internal sealed class DeckForm : Form
             _ = RunSelfTestAsync();
             return;
         }
-        if (imported.Count > 0)
-        {
-            var lines = imported.Select(r =>
-                $"{_panes.FirstOrDefault(p => p.ProfileName == r.Profile)?.AccountName ?? r.Profile}: {r.Result}");
-            MessageBox.Show(this, "Configurações de extensão trazidas:\n\n" + string.Join("\n", lines), Text,
-                MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
     }
 
     private string GameUrlForDeck => _selfTest ? "https://deck.test/game.html" : GameUrl;
 
-    /// <summary>Dados trazidos de outro PC: reinstala da pasta daqui as extensões cujo caminho antigo sumiu.</summary>
-    private Task RepairExtensions(CoreWebView2 core) => _store.RepairAsync(core.Profile);
+    private void RemoveLegacyExtensions()
+    {
+        // Night Deck tinha suporte a extensões. As regras novas do PokeIdle proíbem extensões externas;
+        // limpa somente os dados de extensão dos perfis próprios do deck, sem tocar nos cookies/logins.
+        var profiles = Path.Combine(_root, "WebView2", "EBWebView");
+        foreach (var index in Enumerable.Range(1, Accounts))
+        {
+            var profile = Path.Combine(profiles, $"WV2Profile_conta{index}");
+            foreach (var folder in new[]
+            {
+                "Extensions", "Local Extension Settings", "Sync Extension Settings",
+                "Extension State", "Extension Rules", "Extension Scripts",
+            })
+            {
+                try
+                {
+                    var path = Path.Combine(profile, folder);
+                    if (Directory.Exists(path))
+                        Directory.Delete(path, recursive: true);
+                }
+                catch
+                {
+                    // A limpeza não deve impedir a abertura das contas.
+                }
+            }
+        }
 
+        try
+        {
+            var store = Path.Combine(_root, "extensions");
+            if (Directory.Exists(store))
+                Directory.Delete(store, recursive: true);
+            var imports = Path.Combine(_root, "imports.json");
+            if (File.Exists(imports))
+                File.Delete(imports);
+        }
+        catch
+        {
+            // Nenhuma extensão será carregada pelo WebView2 mesmo se sobrar um arquivo em uso.
+        }
+    }
+
+
+
+    /// <summary>Dados trazidos de outro PC: reinstala da pasta daqui as extensões cujo caminho antigo sumiu.</summary>
     // As lives do autoteste vêm de outros sites (lives.test e kick.test), como a Kick e o jogo são sites diferentes:
     // assim dividem processo entre elas, mas não com o jogo. A Kick de teste (o player e a API) quem responde é o
     // próprio deck, porque o navegador não deixa interceptar os pedidos de um site mapeado para uma pasta.
@@ -1012,28 +997,10 @@ internal sealed class DeckForm : Form
         if (_seconds++ % 3 == 0)
             _ = UpdateMemoryAsync();
         if (_seconds % 5 == 0)
-        {
-            foreach (var window in _lives.OfType<LivesWindow>())
-                window.KeepParked();
             UpdateBar();
-        }
         if (_seconds % 30 == 0)
             foreach (var pane in _panes)
                 _ = pane.CheckLoginScreenAsync();
-        if (_seconds % 2 == 0)
-            foreach (var pane in _panes.Where(p => p.RestockConfig.On || _restockWindows[p.Index] is not null))
-                _ = RefreshRestockAsync(pane.Index);
-        if (!_selfTest && !_liveChecking && DateTime.Now >= _liveCheckAt && _lives.Any(l => l is not null))
-            _ = CheckLivesAsync();
-        if (!_selfTest && _seconds % 30 == 15)
-            _ = WatchLivesAsync();
-        if (!_selfTest && !_kickRedeeming && DateTime.Now >= _kickRedeemAt
-            && Enumerable.Range(0, Accounts).Any(i => _config.RedeemKick[i] is not null && _lives[i] is not null))
-            _ = RedeemKickAsync();
-        if (!_selfTest && !_twitchPointsBusy && DateTime.Now >= _twitchPointsAt
-            && Enumerable.Range(0, Accounts).Any(i => (_config.RedeemTwitch[i] is not null || _config.ClaimTwitchBonus)
-                                                     && _lives[i]?.TwitchChannels.Any() == true))
-            _ = TwitchPointsAsync();
         UpdateVotes();
     }
 
@@ -1048,7 +1015,7 @@ internal sealed class DeckForm : Form
         _memoryBusy = true;
         try
         {
-            long game = 0, lives = 0, other = 0;
+            long game = 0, other = 0;
             int count = 0;
             foreach (var info in await _env.GetProcessExtendedInfosAsync())
             {
@@ -1069,15 +1036,12 @@ internal sealed class DeckForm : Form
                 var hosts = info.AssociatedFrameInfos.Select(PageHost).ToList();
                 if (hosts.Any(h => h.EndsWith("pokeidle.io")))
                     game += bytes;
-                else if (hosts.Any(h => h.EndsWith("kick.com") || h.EndsWith("twitch.tv")))
-                    lives += bytes;
                 else
                     other += bytes;
             }
-            _ram.Text = $"RAM ~{Gb(game + lives + other)} GB: jogo {Gb(game)} · lives {Gb(lives)} · navegador {Gb(other)}";
+            _ram.Text = $"RAM ~{Gb(game + other)} GB: jogo {Gb(game)} · navegador {Gb(other)}";
             _ram.ToolTipText = $"{count} processos do navegador embutido (memória privada, a que pesa no PC).\n" +
-                               "Para aliviar: feche lives no botão lives do cabeçalho de cada conta, abra menos lives (Lives → Config…), " +
-                               "ou desligue (no canto direito do cabeçalho) as contas que não está usando.";
+                               "Para aliviar: desligue as contas que não está usando ou reduza o zoom.";
         }
         catch
         {
@@ -1160,7 +1124,7 @@ internal sealed class DeckForm : Form
             // O submenu de FPS também se abre para dentro do monitor principal.
             DropDownDirection = ToolStripDropDownDirection.Left,
             ToolTipText = "Limita as atualizações visuais do jogo, inclusive outras animações da página. " +
-                          "Não altera a velocidade de caça no servidor, nem as lives da Kick/Twitch.",
+                          "Não altera a velocidade de caça no servidor, ",
         };
         foreach (int choice in FrameRateLimiter.Values)
         {
@@ -1229,10 +1193,6 @@ internal sealed class DeckForm : Form
         menu.Items.Add(pane.Off ? "Ligar esta conta" : "Desligar esta conta (fica no deck, sem rodar nada)",
             null, async (_, _) => await SetPaneOffAsync(index, !pane.Off));
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(new ToolStripMenuItem("Lives da Twitch/Kick nesta conta", null, async (_, _) => await ToggleLivesAsync(index))
-        {
-            Checked = _config.LivesAccounts.Contains(index + 1),
-        });
         menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
         menu.Show(Cursor.Position);
     }
@@ -1267,12 +1227,9 @@ internal sealed class DeckForm : Form
             else if (_env is not null)
             {
                 // Estava desligada desde que o deck abriu: o navegador dela é criado agora.
-                await pane.InitializeAsync(_env, GameUrlForDeck, _config.Zoom[index], _config.Muted[index], SelfTestSetup, RepairExtensions);
-                await RefreshExtensionButtonsAsync();
+                await pane.InitializeAsync(_env, GameUrlForDeck, _config.Zoom[index], _config.Muted[index], SelfTestSetup);
             }
             _voteRefreshAt[index] = DateTime.Now;
-            if (_config.LivesAccounts.Contains(index + 1))
-                await OpenLivesAsync(index);
         }
         UpdateBar();
     }
